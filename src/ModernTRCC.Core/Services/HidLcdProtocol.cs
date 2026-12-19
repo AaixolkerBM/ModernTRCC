@@ -31,6 +31,7 @@ internal static class HidLcdProtocol
         {
             // PM 5/50/58 为 240x320 竖屏栅格
             5 or 50 or 58 => (240, 320),
+            51 => (320, 240),
             32 or 100 or 101 or 102 => (320, 320),
             36 or 37 => (240, 240),
             54 => (360, 360),
@@ -51,13 +52,19 @@ internal static class HidLcdProtocol
     {
         if (rgb.Length != checked(device.Width * device.Height * 3))
             throw new ArgumentException("像素帧大小与屏幕分辨率不一致", nameof(rgb));
-        bool raw = device.Pm is 5 or 50 or 58;
+        bool raw = device.Pm is 5 or 50 or 51 or 58;
         byte[] payload;
         if (raw)
         {
             payload = new byte[device.Width * device.Height * 2];
-            for (int i = 0, j = 0; i < rgb.Length; i += 3, j += 2)
+            for (int y = 0; y < device.Height; y++)
+            for (int x = 0; x < device.Width; x++)
             {
+                int i = (y * device.Width + x) * 3;
+                // PM 51 uses a rotated RGB565 raster on the display.
+                int j = device.Pm == 51
+                    ? (x * device.Height + device.Height - 1 - y) * 2
+                    : (y * device.Width + x) * 2;
                 ushort pixel = (ushort)((rgb[i] >> 3) << 11 | (rgb[i + 1] >> 2) << 5 | rgb[i + 2] >> 3);
                 BinaryPrimitives.WriteUInt16LittleEndian(payload.AsSpan(j, 2), pixel);
             }
