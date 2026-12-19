@@ -34,6 +34,19 @@ Check(BinaryPrimitives.ReadUInt16LittleEndian(frame.AsSpan(8)) == 240 && BinaryP
 Check(BinaryPrimitives.ReadInt32LittleEndian(frame.AsSpan(16)) == 153600, "little-endian payload length");
 Check(frame.AsSpan(20, 6).SequenceEqual(new byte[] { 0, 248, 224, 7, 31, 0 }), "red green blue RGB565 little-endian");
 Check(frame.AsSpan(153620).ToArray().All(b => b == 0), "alignment padding is zero");
+var pm51Reply = Convert.FromHexString("DADBDCDD00330000000000000100000010000000");
+var pm51 = new LcdDeviceInfo();
+Check(HidLcdProtocol.TryApplyDeviceInfo(pm51Reply, pm51) &&
+    pm51.Width == 320 && pm51.Height == 240, "PM 51 uses 320x240 display geometry");
+var pm51Pixels = new byte[320 * 240 * 3];
+pm51Pixels[0] = 255;
+pm51Pixels[4] = 255;
+var pm51Frame = HidLcdProtocol.CreateFrame(pm51Pixels, pm51);
+Check(pm51Frame[6] == 1 && BinaryPrimitives.ReadInt32LittleEndian(pm51Frame.AsSpan(16)) == 153600,
+    "PM 51 uses RGB565 payload");
+Check(pm51Frame.AsSpan(20 + 239 * 2, 2).SequenceEqual(new byte[] { 0, 248 }) &&
+    pm51Frame.AsSpan(20 + 479 * 2, 2).SequenceEqual(new byte[] { 224, 7 }),
+    "PM 51 raster rotates clockwise");
 try { HidLcdProtocol.CreateFrame(new byte[3], device); throw new Exception("invalid frame accepted"); }
 catch (ArgumentException) { Check(true, "incorrect frame size rejected"); }
 var wideReply = Convert.FromHexString("DADBDCDD01800000000000000100000010000000000102030405060708090A0B0C0D0E0F");
